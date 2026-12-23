@@ -135,7 +135,7 @@ export function createDeliveryWorkCoordinator(input: {
         }
         dirty = false;
         reschedulePending = false;
-        const finish = beginIdleTrackedWork(worker);
+        const finish = beginIdleTrackedWork(worker, `run:${queue}`);
         const attempt = new AbortController();
         let runFailed = false;
         controller = attempt;
@@ -147,6 +147,7 @@ export function createDeliveryWorkCoordinator(input: {
             return task.run(attempt.signal).catch(error => { runFailed = true; throw error; });
           }).then(() => workerStopped ? false : task.hasPending(input.canRun() || Boolean(task.runDuringDrain && input.canReconcile?.()))).then(pending => {
           pendingWork = pending || databaseWorkPending(input.owner, queue);
+          if (process.env.PAPERCLIP_IDLE_HOLD_DIAGNOSTICS === "1" && pendingWork) process.stderr.write(`idle-hold-diagnostic ${queue} pending=${pending} dbPending=${databaseWorkPending(input.owner, queue)} now=${Date.now()}\n`);
           if (pendingWork) schedule(task.retryMs);
           else { finishIntent?.(); finishIntent = undefined; }
           scheduleNextRun();
@@ -216,7 +217,7 @@ export function createDeliveryWorkCoordinator(input: {
       const unsubscribe = subscribeDatabaseWork(input.owner, queue, (event, hints) => {
         if (workerStopped) return;
         if (databaseWorkPending(input.owner, queue)) {
-          finishIntent ??= beginIdleTrackedWork();
+          finishIntent ??= beginIdleTrackedWork(undefined, `intent:${queue}`);
           // Give the transaction time to settle. Its settlement notification
           // replaces this deadline with an immediate wake on the normal path.
           if (!running && !queuedForSlot) schedule(task.retryMs);

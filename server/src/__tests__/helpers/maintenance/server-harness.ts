@@ -170,7 +170,7 @@ export async function startMaintenanceServer(databaseUrl: string, options: Maint
           PAPERCLIP_SKILL_DEFAULT_CADENCE_GUARD_LOG: process.env.PAPERCLIP_SKILL_DEFAULT_CADENCE_GUARD_LOG,
           PAPERCLIP_SKILL_DEFAULT_CADENCE_GUARD_ORIGINS: JSON.stringify([options.githubOrigin, options.cloud?.s3Origin].filter(Boolean)),
         } : {}),
-        PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, NODE_ENV: "production",
+        PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, NODE_ENV: "production", PAPERCLIP_IDLE_HOLD_DIAGNOSTICS: "1",
         PAPERCLIP_HOME: directory, PAPERCLIP_CONFIG: configPath, PAPERCLIP_INSTANCE_ID: "maintenance-test",
         PAPERCLIP_RUNNER_STATE_DIR: path.join(directory, "durable-sessions"),
         DATABASE_URL: proxy.url, DATABASE_POOL_MAX: options.databasePoolMax === undefined ? (configuration ? "4" : "6") : String(options.databasePoolMax), DATABASE_APPLICATION_NAME: "maintenance-integration-test",
@@ -226,7 +226,7 @@ export async function startMaintenanceServer(databaseUrl: string, options: Maint
     });
     child.once("error", error => readyReject(error));
     child.once("exit", (code, signal) => {
-      const error = new Error(`Maintenance child exited (${code}/${signal}): ${output.slice(-12_000)}`);
+      const error = new Error(`Maintenance child exited (${code}/${signal}): ${output.slice(-40_000)}`);
       readyReject(error);
       for (const request of requests.values()) request.reject(error);
       requests.clear();
@@ -256,7 +256,7 @@ export async function startMaintenanceServer(databaseUrl: string, options: Maint
         }
       }
     };
-    const port = await withDeadline(ready, 90_000, () => `Maintenance boot timed out: ${output.slice(-12_000)}`);
+    const port = await withDeadline(ready, 90_000, () => `Maintenance boot timed out: ${output.slice(-40_000)}`);
     return {
       proxy, directory, retainedDirectory, port, stop, pid: child.pid, get childGuard() { return childGuard; },
       async api<T>(method: string, route: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
@@ -335,7 +335,7 @@ export async function startMaintenanceServer(databaseUrl: string, options: Maint
           }
           const snapshot = await request<Snapshot>("snapshot");
           diagnostic?.sample(snapshot, proxy.queries.length, proxy.pending);
-          throw new Error(`Maintenance did not settle: ${JSON.stringify({ timeoutMs: settleTimeoutMs, quietMs, queries: proxy.queries.length, pending: proxy.pending, snapshot })}\n${output.slice(-12_000)}`);
+          throw new Error(`Maintenance did not settle: ${JSON.stringify({ timeoutMs: settleTimeoutMs, quietMs, queries: proxy.queries.length, pending: proxy.pending, snapshot })}\n${output.slice(-40_000)}`);
         } catch (error) { failure = { error }; throw error; }
         finally {
           if (diagnostic) {

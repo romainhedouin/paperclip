@@ -100,13 +100,19 @@ export function subscribeIdleWorkSettled(listener: (settlingOwner?: object, sett
   settledListeners.add(listener);
   return () => { settledListeners.delete(listener); };
 }
-export function beginIdleTrackedWork(owner?: object): () => void {
+// TEMPORARY diagnostics (do not merge): label and stack of each active idle hold.
+const diagnosticHolds = process.env.PAPERCLIP_IDLE_HOLD_DIAGNOSTICS === "1" ? new Map<number, string>() : null;
+let diagnosticSerial = 0;
+export function beginIdleTrackedWork(owner?: object, label?: string): () => void {
   generation++;
   active++;
   let finished = false;
+  const diagnosticId = ++diagnosticSerial;
+  diagnosticHolds?.set(diagnosticId, `${label ?? "unlabeled"} @${Date.now()} ${(new Error().stack ?? "").split("\n").slice(2, 7).map(line => line.trim()).join(" | ")}`);
   return () => {
     if (finished) return;
     finished = true;
+    diagnosticHolds?.delete(diagnosticId);
     active--;
     generation++;
     if (active === 0) for (const listener of settledListeners) {
@@ -118,4 +124,4 @@ export function trackIdleWork<T>(work: Promise<T>): Promise<T> {
   const finish = beginIdleTrackedWork();
   return work.finally(finish);
 }
-export function idleWorkSnapshot() { return { generation, active }; }
+export function idleWorkSnapshot() { return diagnosticHolds ? { generation, active, holds: [...diagnosticHolds.values()] } : { generation, active }; }
